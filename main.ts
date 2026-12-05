@@ -52,6 +52,11 @@ function checkLine(line: string): void {
   if (line.includes("\n") || line.includes("\r")) {
     reject("line must be one line, no line breaks");
   }
+  if (line.includes("  ")) {
+    // A double space is a formatting slip that wastes characters in a
+    // 280-character gate and reads as a typo to the judge.
+    reject("line must not contain two consecutive spaces");
+  }
   for (const ch of line) {
     const code = ch.codePointAt(0) ?? 0;
     if (code < 0x20 || code === 0x7f) {
@@ -88,12 +93,14 @@ async function main(): Promise<void> {
   await writeFile(target, LINE, "utf8");
   // Read-back verification: the file on disk must be byte-identical to
   // the gated line, otherwise the run fails instead of submitting a
-  // corrupted or truncated entry.
-  const written = await readFile(target, "utf8");
-  if (written !== LINE) {
+  // corrupted or truncated entry. Compare raw bytes, not just the decoded
+  // string, so an encoding slip (e.g. a mangled em dash) cannot hide.
+  const written = await readFile(target);
+  const expected = Buffer.from(LINE, "utf8");
+  if (!written.equals(expected)) {
     reject("read-back mismatch: entry.txt differs from the gated line");
   }
-  console.log(`wrote ${[...LINE].length} characters to ${target}`);
+  console.log(`wrote ${[...LINE].length} characters (${expected.length} bytes) to ${target}`);
 }
 
 await main();
